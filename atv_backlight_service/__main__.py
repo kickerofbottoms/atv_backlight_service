@@ -36,7 +36,7 @@ from atv_backlight_service.utils.hue import fetch_hue_settings, \
 
 logging.basicConfig()
 pyatv_logger = logging.getLogger("pyatv")
-pyatv_logger.setLevel(logging.WARNING)
+pyatv_logger.setLevel(logging.DEBUG)
 
 app_config = Config.load()
 
