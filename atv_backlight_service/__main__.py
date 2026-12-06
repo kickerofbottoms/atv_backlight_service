@@ -41,6 +41,8 @@ pyatv_logger.setLevel(logging.WARNING)
 app_config = Config.load()
 
 RECONNECT_DELAY_S = 5
+ATV_HEALTH_CHECK_INTERVAL_S = 300
+ATV_HEALTH_CHECK_TIMEOUT_S = 15
 
 
 class ATVListener(pyatv.interface.PowerListener, pyatv.interface.DeviceListener):
@@ -124,6 +126,7 @@ class ATVListener(pyatv.interface.PowerListener, pyatv.interface.DeviceListener)
                     print(f"{self.name} connected")
 
                 events = (self.shutdown_event, self.connection_lost_event)
+                last_health_check = loop.time()
                 while not any(e.is_set() for e in events):
                     if self.hue_tasks:
                         done, self.hue_tasks = await asyncio.wait(
@@ -137,9 +140,26 @@ class ATVListener(pyatv.interface.PowerListener, pyatv.interface.DeviceListener)
                                 print(f"Failed to set light: {e}")
                     else:
                         await asyncio.sleep(0.1)
+
+                    health_check_age = loop.time() - last_health_check
+                    if health_check_age >= ATV_HEALTH_CHECK_INTERVAL_S:
+                        last_health_check = loop.time()
+                        try:
+                            await asyncio.wait_for(
+                                self.atv.metadata.playing(),
+                                timeout=ATV_HEALTH_CHECK_TIMEOUT_S,
+                            )
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as e:
+                            print(f"{self.name} health check failed, "
+                                  f"reconnecting ({e})")
+                            self.connection_lost_event.set()
+                            
             except asyncio.CancelledError:
                 self.shutdown_event.set()
-                raise
+            except Exception as e:
+                print(f"{self.name} listener failed, reconnecting ({e})")
             finally:
                 await self.close()
 
